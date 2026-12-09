@@ -56,7 +56,7 @@
     </div>
     <div class="tgroup" data-group="cfg"><span class="glabel">Einstellungen</span>
       <a href="#kategorien" data-view="kategorien">Kategorien</a>
-      <a href="#prioritaeten" data-view="prioritaeten">Prioritäten</a>
+      <a href="#prioritaeten" data-view="prioritaeten">Prioritäten &amp; Personen</a>
     </div>
   </nav>
   <!-- iPad/Handy: Gruppen als Leiste am unteren Rand -->
@@ -134,25 +134,37 @@
   <section id="v-erleben" hidden aria-labelledby="h-erleben">
     <div class="toolbar">
       <h2 id="h-erleben">Sehenswürdigkeiten &amp; Wanderungen</h2>
-      <div class="acts"><span class="toggle" id="sightSum"></span><label class="toggle"><input type="checkbox" id="sightOnly"> Nur Eingeplantes</label><button class="btn mini" type="button" id="sightNew">+ Eigenes Erlebnis</button></div>
+      <div class="acts"><span class="toggle" id="sightSum"></span><label class="toggle"><input type="checkbox" id="sightOnly"> Nur Eingeplantes</label></div>
     </div>
-    <p class="lead">Ziele an deiner Strecke, nach Reisetag sortiert. Alles lässt sich bearbeiten und löschen. Eingeplantes erscheint beim Tag mit Besuchszeit und Umweg. Alle Zeiten sind grobe Richtwerte.</p>
+    <div class="findbar">
+      <button class="btn" type="button" id="sightHike">🥾 Wanderungen suchen</button>
+      <button class="btn" type="button" id="sightFind">🔎 Erlebnisse bei einem Ort suchen</button>
+      <button class="btn ghost" type="button" id="sightNew">+ Eigenes Erlebnis</button>
+    </div>
+    <p class="lead">Ziele an deiner Strecke, nach Reisetag sortiert. Alles lässt sich bearbeiten und löschen. Eingeplantes erscheint beim Tag mit Besuchszeit und Umweg. Alle Zeiten sind grobe Richtwerte. Mit den Knöpfen oben findest du Wanderungen und weitere Erlebnisse bei jedem Ort, auch abseits der Route.</p>
+    <div class="whobar" id="whoSight"></div>
     <div id="sightList"></div>
     <details class="gone" id="goneSights" hidden></details>
   </section>
 
   <!-- ORTE -->
   <section id="v-orte" hidden aria-labelledby="h-orte">
-    <h2 id="h-orte">Orte priorisieren</h2>
-    <p class="lead">Alle Übernachtungsorte, Stopps und Ziele deiner Route, nach Reisetag sortiert. Tippe auf eine Priorität, nochmal tippen nimmt sie weg. Farben auf der Karte: <span id="ortLegend"></span>. Ändern unter <a href="#prioritaeten">Einstellungen → Prioritäten</a>.</p>
+    <div class="toolbar">
+      <h2 id="h-orte">Sehenswerte Orte</h2>
+      <div class="acts"><label class="toggle">Vorschläge bis <select id="townR"><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option></select> neben der Route</label></div>
+    </div>
+    <p class="lead">Städte und Dörfer an deiner Route, die einen Besuch oder eine Durchfahrt lohnen, nach Reisetag sortiert. Tippe bei einem Vorschlag auf eine Priorität, dann gehört er zu deinen Orten. Nochmal tippen nimmt die Priorität weg. Was dich nicht interessiert, blendest du aus. Farben auf der Karte: <span id="ortLegend"></span>. Ändern unter <a href="#prioritaeten">Einstellungen → Prioritäten</a>. Wanderungen und Sehenswürdigkeiten stehen im Reiter <a href="#erleben">Erleben</a>.</p>
     <div class="whobar" id="whoOrt"></div>
     <div class="chips" id="ortChips" role="group" aria-label="Nach Priorität filtern"></div>
     <div class="chips" id="ortTypes" role="group" aria-label="Nach Art filtern"></div>
     <ul class="ortlist" id="ortList"></ul>
+    <details class="ortroute" id="ortRoute"><summary>Übernachtungen und Stopps deiner Route (<span id="ortRouteN">0</span>)</summary>
+      <p class="hint">Hier kannst du sie priorisieren, umbenennen oder löschen. In der Liste oben stehen sie nur, wenn sie selbst sehenswert sind.</p>
+      <ul class="ortlist" id="ortRouteList"></ul></details>
     <details class="gone" id="goneOrte" hidden></details>
     <form class="add" id="addOrt" autocomplete="off">
       <div class="fields">
-        <label class="lbl" for="oName">Eigener Ort<input type="text" id="oName" maxlength="60" placeholder="z. B. Henningsvær"></label>
+        <label class="lbl" for="oName">Eigener Ort<input type="text" id="oName" maxlength="60" placeholder="z. B. Nusfjord"></label>
         <label class="lbl" for="oPrio">Priorität<select id="oPrio"></select></label>
         <button class="btn" type="submit">Hinzufügen</button>
       </div>
@@ -234,7 +246,6 @@
       <div class="acts"><label class="toggle"><input type="checkbox" id="todoOpen"> Nur Offenes zeigen</label>
         <label class="toggle">Sortieren<select id="todoSort"><option value="">nach Datum</option><option value="who">nach Person</option></select></label></div>
     </div>
-    <details class="persnames"><summary>Personen umbenennen</summary><div class="two"><label class="lbl">Person 1<input type="text" maxlength="30" data-person="0"></label><label class="lbl">Person 2<input type="text" maxlength="30" data-person="1"></label></div><p class="hint">Gilt überall in der App, auch bei den Prioritäten.</p></details>
     <div class="chips" id="todoChips" role="group" aria-label="Nach Kategorie filtern"></div>
     <div class="group"><div id="todoRows"></div></div>
     <form class="add" id="addTodo" autocomplete="off">
@@ -279,7 +290,6 @@
       <div class="acts"><span class="toggle" id="buySum"></span>
         <label class="toggle">Sortieren<select id="buySort"><option value="">nach Priorität</option><option value="who">nach Person</option></select></label></div>
     </div>
-    <details class="persnames"><summary>Personen umbenennen</summary><div class="two"><label class="lbl">Person 1<input type="text" maxlength="30" data-person="0"></label><label class="lbl">Person 2<input type="text" maxlength="30" data-person="1"></label></div><p class="hint">Gilt überall in der App, auch bei den Prioritäten.</p></details>
     <div id="buyOpen" class="cards"></div>
     <h3 class="subhead" id="buyDoneHead" hidden>Schon gekauft</h3>
     <div id="buyDone" class="cards"></div>
@@ -307,7 +317,7 @@
   </section>
   <section id="v-prioritaeten" class="cfg" hidden aria-labelledby="h-prios">
     <h2 id="h-prios">Prioritäten</h2>
-    <p class="lead">Farbe und Name direkt ändern, mit den Pfeilen nach Wichtigkeit sortieren. Die Farben gelten auch auf der Karte.</p>
+    <p class="lead">Farbe und Name direkt ändern, mit den Pfeilen nach Wichtigkeit sortieren. Die Farben gelten auch auf der Karte. Weiter unten benennst du die beiden Personen.</p>
     <div class="cfggrid one" id="cfg-prioritaeten"></div>
     <section class="panel cfgpanel" id="cfgPersons"></section>
   </section>
@@ -379,7 +389,11 @@
 
 <dialog id="actDlg" class="gendlg" aria-labelledby="actTitle">
   <div class="toolbar"><h2 id="actTitle">🔎 Aktivitäten</h2><button class="btn ghost mini" type="button" id="actClose">Schließen</button></div>
-  <div class="actbar"><label class="toggle">Umkreis<select id="actR"><option value="3">3 km</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option></select></label><span class="hint" id="actState" aria-live="polite"></span></div>
+  <div class="actwhere">
+    <label class="lbl" for="actWhere">Wo suchen?<select id="actWhere"></select></label>
+    <form id="actFind" autocomplete="off"><label class="lbl" for="actQ">oder anderen Ort suchen<span class="inline"><input type="text" enterkeyhint="search" id="actQ" maxlength="80" placeholder="z. B. Lom, Abisko, Senja"><button class="btn" type="submit">Suchen</button></span></label></form>
+  </div>
+  <div class="actbar"><label class="toggle">Umkreis<select id="actR"><option value="3">3 km</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option><option value="30">30 km</option></select></label><span class="hint" id="actState" aria-live="polite"></span></div>
   <div class="chips" id="actChips" role="group" aria-label="Nach Art filtern"></div>
   <ul class="actlist" id="actList"></ul>
   <p class="hint">Quellen: Wikipedia und OpenStreetMap. „Übernehmen“ legt ein eigenes Erlebnis an, das du vor dem Speichern noch ändern kannst.</p>

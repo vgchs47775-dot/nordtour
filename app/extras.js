@@ -222,11 +222,13 @@ function renderSights() {
 }
 function sightCard(x) {
   const on = isPlanned("sights", x.id);
-  return `<article class="card sight-card${on ? " on" : ""}">
+  const pr = ortPrio("s:" + x.id);
+  return `<article class="card sight-card${on ? " on" : ""}${pr ? " hasprio" : ""}"${pr ? ` style="--pc:var(--p-${pr})"` : ""}>
     ${gallery("sight:" + x.id)}
-    <h4>${esc(x.name)}${ortPrio("s:" + x.id) ? ` <span class="ppill" style="--pc:var(--p-${ortPrio("s:" + x.id)});--pi:var(--pi-${ortPrio("s:" + x.id)})">${esc(prioName(ortPrio("s:" + x.id)))}</span>` : ""}</h4>
+    <h4>${esc(x.name)}</h4>
     <span class="meta">${esc(x.type)} · ca. ${fmtShort(x.visit)} vor Ort${x.detour ? ` · ${fmtShort(x.detour)} Umweg` : " · direkt an der Strecke"}</span>
     <p>${esc(x.desc)}</p>
+    ${prioButtons("ort", "s:" + x.id, x.name)}
     <div class="acts">
       <button type="button" class="btn ${on ? "sight" : "ghost"} mini" data-plan="sights:${esc(x.id)}">${on ? "✓ Eingeplant" : "Einplanen"}</button>
       <button type="button" class="btn ghost mini" data-showmap="sight:${esc(x.id)}">Auf der Karte</button>

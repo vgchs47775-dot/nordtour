@@ -12,7 +12,7 @@ const APP = "nordtour-app-" + VERSION, TILES = "nordtour-tiles", PHOTOS = "nordt
 const MAX_TILES = 3000, MAX_PHOTOS = 800;
 
 const CORE = ["./", "index.html", "style.css", "theme.js", "config.js", "extras.js", "app.js", "stops.js", "osm.js", "toll.js", "ferrycost.js", "ferries.js", "einstellungen.js", "lists.js", "prio.js", "varianten.js", "planer.js", "etappen.js", "panowege.js", "bearbeiten.js", "panosuche.js", "aktivitaeten.js", "sky.js", "aurora.js",
-  "journal.js", "sync.js", "cache.js", "backup.js", "pwa.js", "extras.json", "strassen.json", "manifest.webmanifest",
+  "journal.js", "sync.js", "cache.js", "backup.js", "pwa.js", "extras.json", "orte.json", "strassen.json", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png"];
 const CDN = [
   "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
