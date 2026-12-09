@@ -73,7 +73,6 @@ function byWho(list, html, empty) {
   return groups.map(([w, l]) => `<h3 class="subhead whohead">${w ? `👤 ${esc(whoName(w))}` : "Niemand zugeordnet"} <small>${l.length}</small></h3>${l.map(html).join("")}`).join("") || empty;
 }
 function renderPersonNames() {
-  for (const el of document.querySelectorAll(".persnames [data-person]")) if (document.activeElement !== el) el.value = persons()[+el.dataset.person];
   for (const k of ["todos", "buy"]) { const s = document.getElementById(k === "todos" ? "todoSort" : "buySort"); if (s && document.activeElement !== s) s.value = listSort(k); }
   for (const id of ["#tWho", "#bWho"]) { const s = $(id), sig = JSON.stringify(persons()); if (s._sig !== sig) { const v = s.value; s._sig = sig; s.innerHTML = whoOpts(v); } }
 }

@@ -487,10 +487,10 @@ nav.tabs { -webkit-mask-image: none; mask-image: none; padding-right: 0; gap: 0;
 .leaflet-popup-content .pb { color: #15232c; padding: 4px 9px; font-size: 12px; }
 .leaflet-popup-content .pb[aria-pressed="true"] { color: var(--pbi); }
 .leaflet-popup-content .pop span.prioseg { color: #15232c; }
-.card.pano-card.hasprio { border-left-color: var(--pc); border-left-width: 7px; }
+.card.pano-card.hasprio, .card.sight-card.hasprio { border-left-color: var(--pc); border-left-width: 7px; }
 .ppill { font: 700 11.5px var(--font-body); border-radius: 10px; padding: 2px 8px; background: var(--pc); color: var(--pi); white-space: nowrap; vertical-align: 2px; }
 .ortlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.ortrow { display: grid; grid-template-columns: minmax(180px, 1fr) auto auto; gap: 8px 16px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-left: 7px solid var(--pc, var(--line)); border-radius: 10px; padding: 9px 12px; }
+.ortrow { display: grid; grid-template-columns: minmax(260px, 1fr) auto auto; gap: 8px 16px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-left: 7px solid var(--pc, var(--line)); border-radius: 10px; padding: 9px 12px; }
 .ortrow .acts { justify-content: flex-end; }
 @media (max-width: 1060px) { .ortrow { grid-template-columns: 1fr auto; } .ortrow .prioseg { grid-column: 1 / -1; grid-row: 2; } }
 @media (max-width: 560px) { .ortrow { grid-template-columns: 1fr; } .ortrow .acts { justify-content: flex-start; } .ortrow .prioseg { grid-row: auto; } }
@@ -610,9 +610,6 @@ nav.tabs { -webkit-mask-image: none; mask-image: none; padding-right: 0; gap: 0;
 /* Person bei To-dos und Kaufen */
 .pill.who { background: var(--sun-soft); color: var(--ink); }
 .toggle select { margin-left: 6px; width: auto; }
-.persnames { margin: 0 0 12px; }
-.persnames > summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 4px 0; }
-.persnames .two { max-width: 520px; margin-top: 6px; }
 .whohead { margin: 16px 0 6px; }
 .whohead small { font-weight: 600; margin-left: 4px; }
 #buyOpen.bywho .whohead { grid-column: 1 / -1; }
@@ -630,3 +627,13 @@ nav.tabs { -webkit-mask-image: none; mask-image: none; padding-right: 0; gap: 0;
 @media (max-width: 560px) { .actrow { grid-template-columns: 1fr; } .actrow .acts { justify-content: flex-start; } }
 .actline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .actline .lbl { margin-right: 4px; }
+/* Erleben: Suchknöpfe; Orte: Beschreibung und eingeklappte Route */
+.findbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 12px; }
+.findbar .btn { min-height: 44px; }
+.sight-card .prioseg { margin-top: 2px; }
+.ortrow .ad { display: block; font-weight: 400; font-size: 13px; margin-top: 3px; }
+.ortroute { margin: 14px 0 6px; }
+.ortroute > summary { cursor: pointer; font-weight: 600; padding: 10px 0; min-height: 44px; color: var(--muted); }
+.ortroute > .hint { margin: 0 0 8px; }
+.actwhere { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; margin: 0 0 8px; }
+@media (max-width: 560px) { .actwhere { grid-template-columns: 1fr; } }

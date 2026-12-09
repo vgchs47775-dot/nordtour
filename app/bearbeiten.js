@@ -136,13 +136,13 @@ function renderGone() {
   const cfg = state.settings?.extrasCfg || {}, gone = kind => Object.keys(cfg[kind] || {}).filter(id => cfg[kind][id].gone && rawExtra(kind, id)).map(id => [kind, id, cfg[kind][id].name || rawExtra(kind, id).name]);
   const shown = new Set(allOrte().map(o => o.key)), others = new Set();
   for (const d of otherRouteDays()) { for (const v of d.via || []) if (v.name && !v.wp && !v.key) others.add("o:" + ortSlug(v.name)); if (d.night && !d.auto && !d.key) others.add("o:" + ortSlug(d.night)); }
-  const orte = Object.entries(state.settings?.ort_weg || {}).filter(([k]) => !shown.has(k) && others.has(k)).map(([k, n]) => ["ort", k, n]);
+  const orte = Object.entries(state.settings?.ort_weg || {}).filter(([k]) => k.startsWith("t:") || (!shown.has(k) && others.has(k))).map(([k, n]) => ["ort", k, n]);
   const fill = (sel, list) => {
     const el = document.querySelector(sel); if (!el) return;
     el.hidden = !list.length;
-    el.innerHTML = list.length ? `<summary>Gelöscht (${list.length})</summary><ul>${list.map(([k, id, n]) => `<li><span>${esc(n)}</span><button type="button" class="btn ghost mini" data-restore="${esc(k + "|" + id)}">Wiederherstellen</button></li>`).join("")}</ul>` : "";
+    el.innerHTML = list.length ? `<summary>${sel === "#goneOrte" ? "Gelöscht und ausgeblendet" : "Gelöscht"} (${list.length})</summary><ul>${list.map(([k, id, n]) => `<li><span>${esc(n)}</span><button type="button" class="btn ghost mini" data-restore="${esc(k + "|" + id)}">Wiederherstellen</button></li>`).join("")}</ul>` : "";
   };
-  fill("#gonePano", gone("pano")); fill("#goneSights", gone("sights")); fill("#goneOrte", [...orte, ...gone("sights")]);
+  fill("#gonePano", gone("pano")); fill("#goneSights", gone("sights")); fill("#goneOrte", orte);
 }
 
 /* ---------- Dialog ---------- */

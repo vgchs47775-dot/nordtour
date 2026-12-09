@@ -1,4 +1,5 @@
-/* Aktivitäten rund um einen Stopp oder eine Übernachtung suchen (Knopf „🔎 Aktivitäten“).
+/* Aktivitäten rund um einen Stopp oder eine Übernachtung suchen (Knopf „🔎 Aktivitäten“), oder im Reiter Erleben über
+   „🥾 Wanderungen suchen“ / „🔎 Erlebnisse bei einem Ort suchen“ bei einem frei gewählten Ort (Auswahl oder Ortssuche).
    Quellen: Wikipedia (Artikel in der Nähe, deutsch und englisch, mit Kurzbeschreibung) und OpenStreetMap über Overpass
    (Aussichtspunkte, Gipfel, Wasserfälle, Wanderwege, Museen, Burgen …). Overpass ist oft überlastet – dann bleiben die
    Wikipedia-Treffer. „Übernehmen“ öffnet das Fenster „Neues Erlebnis“ (bearbeiten.js) mit allem vorausgefüllt.
@@ -32,7 +33,7 @@ async function wikiNear(lang, p, r) {
   return out;
 }
 function osmType(t) {
-  if (t.route === "hiking" || /^(peak|volcano)$/.test(t.natural || "")) return "Wanderung";
+  if (t.route === "hiking" || t.route === "foot" || /^(peak|volcano)$/.test(t.natural || "")) return "Wanderung";
   if (t.tourism === "viewpoint") return "Aussicht";
   if (t.natural) return "Natur";
   if (t.historic || /^(museum|gallery)$/.test(t.tourism || "")) return "Kultur";
@@ -43,14 +44,14 @@ const OSM_LABEL = { viewpoint: "Aussichtspunkt", museum: "Museum", gallery: "Gal
   archaeological_site: "Fundstätte", fort: "Festung", manor: "Gutshof", church: "historische Kirche", monastery: "Kloster", memorial: "Gedenkstätte" };
 async function osmNear(p, r) {
   const a = `(around:${r * 1000},${p.lat.toFixed(4)},${p.lon.toFixed(4)})`;
-  const j = await overpass(`[out:json][timeout:25];(nwr${a}["tourism"~"^(viewpoint|attraction|museum|gallery|zoo|aquarium|theme_park)$"]["name"];node${a}["natural"~"^(peak|waterfall|glacier|cave_entrance|arch)$"]["name"];nwr${a}["historic"~"^(castle|ruins|archaeological_site|fort|manor|church|monastery)$"]["name"];relation${a}["route"="hiking"]["name"];);out center tags 150;`, 30e3);
+  const j = await overpass(`[out:json][timeout:25];(nwr${a}["tourism"~"^(viewpoint|attraction|museum|gallery|zoo|aquarium|theme_park)$"]["name"];node${a}["natural"~"^(peak|waterfall|glacier|cave_entrance|arch)$"]["name"];nwr${a}["historic"~"^(castle|ruins|archaeological_site|fort|manor|church|monastery)$"]["name"];relation${a}["route"~"^(hiking|foot)$"]["name"];);out center tags 150;`, 30e3);
   let peaks = 0;
   return (j.elements || []).map(e => ({ e, d: hav(p, e.center || e) })).sort((a, b) => a.d - b.d).map(({ e }) => e).filter(e => {
     // Gipfel gibt es im Gebirge zu Hunderten: nur die bekannten (mit Wikipedia/Wikidata) und die acht nächsten
     if (e.tags?.natural !== "peak" || e.tags.wikidata || e.tags.wikipedia) return true;
     return ++peaks <= 8;
   }).map(e => {
-    const t = e.tags || {}, c = e.center || e, kind = t.route === "hiking" ? "Wanderweg" : OSM_LABEL[t.tourism] || OSM_LABEL[t.natural] || OSM_LABEL[t.historic] || "";
+    const t = e.tags || {}, c = e.center || e, kind = t.route === "hiking" || t.route === "foot" ? "Wanderweg" : OSM_LABEL[t.tourism] || OSM_LABEL[t.natural] || OSM_LABEL[t.historic] || "";
     const ele = t.ele ? ` · ${Math.round(parseFloat(t.ele))} m` : "", dist = t.distance ? ` · ${t.distance} km` : "";
     return c.lat == null ? null : { name: t.name, type: osmType(t), lat: c.lat, lon: c.lon, sub: kind + ele + dist, desc: t.description || "", src: "OpenStreetMap",
       link: t.website?.startsWith("https://") ? t.website : `https://www.openstreetmap.org/${e.type}/${e.id}`, wd: t.wikidata };
@@ -69,14 +70,47 @@ function mergeActs(list) {
   }
   return out;
 }
-async function openActs(p, label, dayId) {
-  act = { p: { lat: +p.lat, lon: +p.lon }, label, dayId, r: act?.r || 10, list: [], filter: "", run: 0 };
-  $("#actTitle").textContent = `🔎 Aktivitäten bei ${label}`;
+// Orte zur Auswahl im Fenster: Übernachtungen, Stopps, eigene Orte und Erlebnisse – nach Reisetag
+function actPlaces() {
+  const days = sortedDays(), out = [], seen = new Set();
+  const add = (name, p, dayId, pre) => {
+    const k = normName(nightBase(name)); if (!name || !hasPos(p) || seen.has(k) || /zu hause/i.test(name)) return;
+    seen.add(k); out.push({ name: nightBase(name), lat: p.lat, lon: p.lon, dayId, pre });
+  };
+  days.forEach(d => {
+    const pre = `Tag ${dayNo(d.date)}`;
+    for (const v of d.via || []) if (!v.wp && !v.ferry && !/ferjekai|fähranleger|hurtigrutenkai/i.test(v.name || "")) add(v.name, v, d.id, pre);
+    if (!d.auto) add(d.night, d, d.id, pre);
+  });
+  const nearDay = p => days.filter(hasPos).reduce((a, d) => { const km = hav(p, d); return !a || km < a.km ? { km, id: d.id } : a; }, null)?.id || "";
+  for (const p of state.places || []) add(p.name, p, nearDay(p), "Eigener Ort");
+  for (const x of SIGHTS()) { const id = sightDayId(x); if (id) add(x.name, x, id, "Erlebnis"); }
+  return out;
+}
+function fillWhere() {
+  const me = act, sel = $("#actWhere");
+  if (me.p && !me.places.some(x => hav(x, me.p) < 1)) me.places.unshift({ name: me.label, lat: me.p.lat, lon: me.p.lon, dayId: me.dayId, pre: "Gesucht" });
+  const at = me.p ? Math.max(0, me.places.findIndex(x => hav(x, me.p) < 1)) : -1;
+  sel.innerHTML = (me.p ? "" : `<option value="">– Ort wählen –</option>`) + me.places.map((x, i) => `<option value="${i}"${i === at ? " selected" : ""}>${esc(x.pre)} · ${esc(x.name)}</option>`).join("");
+}
+// mode: "" = alles, "hike" = Wanderungen (Filter Wanderung, größerer Umkreis). Ohne Punkt: erst einen Ort wählen.
+function openActs(p, label, dayId, mode = "") {
+  const hike = mode === "hike";
+  act = { p: p ? { lat: +p.lat, lon: +p.lon } : null, label: label || "", dayId, mode, r: hike ? 20 : (act?.r || 10), list: [], filter: hike ? "Wanderung" : "", run: 0, places: actPlaces() };
+  fillWhere(); $("#actQ").value = "";
+  actTitle();
   $("#actDlg").showModal(); $("#actDlg").scrollTop = 0;
-  loadActs();
+  if (act.p) loadActs(); else drawActs();
+}
+const actTitle = () => { $("#actTitle").textContent = `${act.mode === "hike" ? "🥾 Wanderungen" : "🔎 Erlebnisse"}${act.p ? ` bei ${act.label}` : " suchen"}`; };
+function setActPlace(x) {
+  if (!act) return;
+  Object.assign(act, { p: { lat: +x.lat, lon: +x.lon }, label: x.name, dayId: x.dayId || "" });
+  fillWhere(); actTitle(); loadActs();
 }
 async function loadActs() {
-  const me = act, run = ++me.run; me.list = []; me.osm = "busy"; me.wiki = "busy"; drawActs();
+  const me = act; if (!me.p) return;
+  const run = ++me.run; me.list = []; me.osm = "busy"; me.wiki = "busy"; drawActs();
   if (!navigator.onLine) { me.osm = me.wiki = "offline"; drawActs(); return; }
   const add = l => { if (act !== me || me.run !== run) return; me.list = mergeActs([...me.list, ...l]); drawActs(); };
   const once = l => wikiNear(l, me.p, me.r).catch(() => sleep(1500).then(() => wikiNear(l, me.p, me.r))).catch(() => []);
@@ -86,6 +120,10 @@ async function loadActs() {
 }
 function drawActs() {
   const me = act; if (!me) return;
+  if (!me.p) {
+    $("#actChips").innerHTML = ""; $("#actState").textContent = ""; $("#actR").value = me.r;
+    $("#actList").innerHTML = `<li class="empty">Wähle oben einen Ort deiner Route oder suche einen anderen Ort.</li>`; return;
+  }
   const L = me.list.map(x => ({ ...x, km: hav(me.p, x) })).filter(x => x.km <= me.r + 0.5);
   const counts = Object.fromEntries(ACT_TYPES.map(t => [t, L.filter(x => x.type === t).length]));
   $("#actChips").innerHTML = [["", "Alle", L.length], ...ACT_TYPES.map(t => [t, t, counts[t]])].map(([v, l, n]) => `<button type="button" class="fchip" data-actfilter="${esc(v)}" aria-pressed="${me.filter === v}">${esc(l)} <b>${n}</b></button>`).join("");
@@ -122,6 +160,20 @@ window.addEventListener("DOMContentLoaded", () => {
   $("#actClose").addEventListener("click", () => { $("#actDlg").close(); act = null; });
   $("#actDlg").addEventListener("cancel", () => { act = null; });
   $("#actR").addEventListener("change", e => { if (!act) return; act.r = +e.target.value; loadActs(); });
+  $("#actWhere").addEventListener("change", e => { if (!act || e.target.value === "") return; setActPlace(act.places[+e.target.value]); });
+  $("#actFind").addEventListener("submit", async e => {
+    e.preventDefault();
+    const q = $("#actQ").value.trim(), me = act; if (!q || !me) return;
+    $("#actState").textContent = `„${q}“ wird gesucht …`;
+    try {
+      const g = await geocode(q); if (act !== me) return;
+      const days = sortedDays().filter(hasPos), near = days.reduce((a, d) => { const km = hav(g, d); return !a || km < a.km ? { km, id: d.id } : a; }, null);
+      $("#actQ").value = ""; $("#actQ").blur();
+      setActPlace({ name: g.label || q, lat: g.lat, lon: g.lon, dayId: near?.id || "" });
+    } catch (x) { if (act === me) $("#actState").textContent = navigator.onLine ? x.message : "Für die Suche brauchst du Internet."; }
+  });
+  $("#sightHike").addEventListener("click", () => openActs(null, "", "", "hike"));
+  $("#sightFind").addEventListener("click", () => openActs(null, "", ""));
 });
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-acts]");

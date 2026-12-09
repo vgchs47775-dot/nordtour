@@ -31,10 +31,10 @@ function renderPrioTexts() {
 // Wer priorisiert gerade? (Umschalter in den Reitern Orte und Panoramastraßen) und Einstellungen dazu
 function renderWho() {
   const n = persons(), h = `<span class="lbl">Priorisieren als</span><span class="seg">${n.map((x, i) => `<button type="button" data-who="${i}" aria-pressed="${prioWho === i}">${esc(x)}</button>`).join("")}</span>`;
-  for (const id of ["whoPano", "whoOrt"]) { const el = document.getElementById(id); if (el) el.innerHTML = h; }
+  for (const id of ["whoPano", "whoOrt", "whoSight"]) { const el = document.getElementById(id); if (el) el.innerHTML = h; }
   const box = document.getElementById("cfgPersons"); if (!box || box.contains(document.activeElement)) return;
   const mix = state?.settings?.prioMix || "max";
-  box.innerHTML = `<h3>Zwei Personen</h3><p class="hint">Jede Person setzt ihre eigenen Prioritäten für Orte und Panoramastraßen (Umschalter „Priorisieren als“ in den Reitern). Karte, Filter und „Route aus Prioritäten“ benutzen das gemeinsame Ergebnis.</p>
+  box.innerHTML = `<h3>Personen</h3><p class="hint">Hier gibst du den beiden Personen ihre Namen. Sie gelten überall in der App: bei den Prioritäten, den To-dos und beim Kaufen. Jede Person setzt ihre eigenen Prioritäten für Orte, Erlebnisse und Panoramastraßen (Umschalter „Priorisieren als“ in den Reitern). Karte, Filter und „Route aus Prioritäten“ benutzen das gemeinsame Ergebnis.</p>
     <div class="two"><label class="lbl">Person 1<input type="text" maxlength="30" data-person="0" value="${esc(n[0])}"></label><label class="lbl">Person 2<input type="text" maxlength="30" data-person="1" value="${esc(n[1])}"></label></div>
     <label class="lbl">Wenn ihr verschieden priorisiert<select data-priomix>${[["max", "zählt die wichtigere Stufe"], ["min", "zählt die weniger wichtige Stufe"], ["mid", "zählt die Mitte (bei Gleichstand die wichtigere)"]].map(([v, l]) => `<option value="${v}"${v === mix ? " selected" : ""}>${l}</option>`).join("")}</select></label>
     <p class="hint">Hat nur eine Person etwas gesetzt, zählt ihre Stufe.</p>`;
@@ -69,6 +69,8 @@ const panoPrio = id => mixPrio("pano", prioOf("pano", id, 0), prioOf("pano", id,
 const ortSlug = name => nightBase(name).trim().toLowerCase();
 const ortPrio = key => mixPrio("ort", prioOf("ort", key, 0), prioOf("ort", key, 1));
 function setPrio(kind, key, val) {
+  // Vorschlag aus orte.json: wird beim ersten Antippen einer Stufe zu einem eigenen Ort (state.places, mit town = ID)
+  if (kind === "ort" && key.startsWith("t:")) { const p = adoptTown(key.slice(2)); if (!p) return; key = "p:" + p.id; }
   const old = prioOf(kind, key, prioWho), next = old === val ? null : val;
   state.settings = state.settings || {};
   if (kind === "ort" && key.startsWith("p:")) {
@@ -158,27 +160,101 @@ function ortWhen(o) {
   return o.days.length ? o.days.map(i => `${fmtDate(days[i].date)} (Tag ${dayNo(days[i].date)})`).join(", ") : "kein passender Reisetag";
 }
 
+/* ================= Sehenswerte Orte (Vorschläge aus orte.json) ================= */
+// Städte und Dörfer, die einen Besuch oder eine Durchfahrt lohnen. Vorgeschlagen werden die, die höchstens townR km
+// neben der Route liegen. Schlüssel "t:<ID>"; wer eine Priorität antippt, übernimmt den Ort als eigenen Ort
+// (state.places mit town = ID und desc). Liegt ein Vorschlag an einer Übernachtung oder einem Stopp, gilt dessen Schlüssel "o:…".
+// Ausgeblendete Vorschläge stehen in settings.ort_weg["t:<ID>"].
+let TOWNS = [], townMemo = null;
+const TOWN_R = [10, 25, 50, 100];
+let townR = (() => { try { const v = +localStorage.getItem("nordtour.townR"); return TOWN_R.includes(v) ? v : 25; } catch { return 25; } })();
+fetch("orte.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(j => { TOWNS = j?.orte || []; townMemo = null; if (state) renderOrte(); }).catch(() => { /* ohne Vorschläge */ });
+const LAND = { NO: "Norwegen", SE: "Schweden", DK: "Dänemark", FI: "Finnland" };
+// Abstand jedes Vorschlags zur Route (Track aus planer.js, Punkte etwa alle 12 km) – nur neu, wenn sich die Route ändert
+function townsNear() {
+  if (!TOWNS.length || !state?.days?.length || typeof buildTrack !== "function") return [];
+  const sig = JSON.stringify(sortedDays().map(d => [d.lat, d.lon, (d.via || []).map(v => [v.lat, v.lon])])) + Object.keys(routes).length + "|" + TOWNS.length;
+  if (townMemo?.sig !== sig) {
+    const track = buildTrack();
+    townMemo = { sig, list: TOWNS.map(t => {
+      let km = Infinity, i = 0;
+      for (const q of track) { const d = hav(t, { lat: q[0], lon: q[1] }); if (d < km) { km = d; i = q[2]; } }
+      return { t, km, i };
+    }) };
+  }
+  return townMemo.list.filter(x => x.km <= townR);
+}
+// Vorschläge als Zeilen (ohne den Heimatort); ein Vorschlag an einer Übernachtung/einem Stopp übernimmt deren Schlüssel
+function townRows(all) {
+  const adopted = new Set((state.places || []).map(p => p.town).filter(Boolean)), weg = state.settings?.ort_weg || {};
+  const route = all.filter(o => (o.type === "night" || o.type === "stop") && !o.away);
+  const h = home();
+  return townsNear().filter(x => !adopted.has(x.t.id) && !weg["t:" + x.t.id] && !(hasPos(h) && hav(h, x.t) < 15)).map(({ t, km, i }) => {
+    // gleicher Ort: sehr nah, oder der Name enthält den Ortsnamen (z. B. „Bodø Camping“)
+    const n = normName(t.name), o = route.find(o => hav(o, t) < 1.5 || (hav(o, t) < 10 && normName(o.name).split(/[^a-z0-9]+/).includes(n)));
+    return { key: o ? o.key : "t:" + t.id, name: t.name, type: o ? o.type : "town", lat: t.lat, lon: t.lon, idx: o ? o.idx : i, days: o ? o.days : [], km, town: t, at: o };
+  });
+}
+function adoptTown(id) {
+  const t = TOWNS.find(x => x.id === id); if (!t) return null;
+  state.places = state.places || [];
+  const p = { id: nid("o"), name: t.name, lat: t.lat, lon: t.lon, town: t.id, desc: t.desc };
+  state.places.push(p); return p;
+}
+function hideTown(id) {
+  const t = TOWNS.find(x => x.id === id); if (!t) return;
+  state.settings.ort_weg = { ...(state.settings.ort_weg || {}), ["t:" + id]: t.name };
+  save(); renderOrte(); if (typeof renderGone === "function") renderGone();
+  notice(`„${esc(t.name)}“ ausgeblendet. Unten unter „Ausgeblendet“ holst du ihn zurück.`, true);
+}
+// Alle Orte des Reiters: Hauptliste (eigene Orte + Vorschläge) und Übernachtungen/Stopps der Route (eingeklappt)
+function orteView() {
+  const all = allOrte(), towns = townRows(all), inTown = new Set(towns.map(o => o.key));
+  const main = [...all.filter(o => o.type === "own").map(o => ({ ...o, grp: "own" })), ...towns.map(o => ({ ...o, grp: "town" }))]
+    .sort((a, b) => a.idx - b.idx || a.name.localeCompare(b.name, "de"));
+  const rest = all.filter(o => (o.type === "night" || o.type === "stop") && !inTown.has(o.key));
+  return { all, main, rest };
+}
+const findOrt = key => { const v = orteView(); return v.main.find(o => o.key === key) || v.all.find(o => o.key === key); };
+
 /* ================= Reiter Orte ================= */
-function renderOrte() {
-  const el = document.getElementById("ortList"); if (!el || !state) return;
-  const all = allOrte(), byType = all.filter(o => ortType === "alle" || o.type === ortType);
-  $("#ortChips").innerHTML = prioChips("ort", prioCounts(byType.map(o => ortPrio(o.key))));
-  $("#ortTypes").innerHTML = [["alle", "Alle Arten"], ...Object.entries(ORT_TYPES)].map(([v, l]) =>
-    `<button type="button" class="fchip" data-orttype="${v}" aria-pressed="${ortType === v}">${l} <b>${v === "alle" ? all.length : all.filter(o => o.type === v).length}</b></button>`).join("");
-  const list = byType.filter(o => prioMatch("ort", ortPrio(o.key)));
-  el.innerHTML = list.length ? list.map(o => {
-    const p = ortPrio(o.key);
-    return `<li class="ortrow"${p ? ` style="--pc:var(--p-${p})"` : ""}>
-      <span class="nm">${esc(o.name)}<span class="nt">${ORT_TYPES[o.type]}${o.sub ? ` · ${esc(o.sub)}` : ""}${ortWhen(o) ? ` · ${esc(ortWhen(o))}` : ""}${typeof nightInfo === "function" ? nightInfo(o) : ""}</span></span>
+const ORT_GRP = { town: "Vorschläge", own: "Deine Orte" };
+function ortRow(o) {
+  const p = ortPrio(o.key), days = sortedDays(), place = o.type === "own" ? state.places?.find(x => "p:" + x.id === o.key) : null;
+  const t = o.town || (place?.town && TOWNS.find(x => x.id === place.town)), desc = o.town?.desc || place?.desc || "";
+  let info;
+  if (o.grp === "town") {
+    const d = days[o.idx];
+    info = [t.art, LAND[t.land] || "", o.km < 2 ? "an der Route" : `${num(o.km)} km von der Route`, d ? `bei Tag ${dayNo(d.date)}` : "",
+      o.at ? `${ORT_TYPES[o.at.type]} am ${o.at.days.map(i => fmtDate(days[i].date)).join(", ")}` : ""].filter(Boolean).join(" · ");
+  } else info = `${place?.town ? "Sehenswerter Ort" : ORT_TYPES[o.type]}${o.sub ? ` · ${o.sub}` : ""}${ortWhen(o) ? ` · ${ortWhen(o)}` : ""}`;
+  const isTown = o.key.startsWith("t:");
+  return `<li class="ortrow"${p ? ` style="--pc:var(--p-${p})"` : ""}>
+      <span class="nm">${esc(o.name)}<span class="nt">${esc(info)}${typeof nightInfo === "function" && !isTown ? nightInfo(o) : ""}</span>${desc ? `<span class="ad">${esc(desc)}</span>` : ""}</span>
       ${prioButtons("ort", o.key, o.name)}
       <span class="acts"><button type="button" class="btn ghost mini" data-ortmap="${esc(o.key)}">Auf der Karte</button>
+        ${typeof actsBtn === "function" ? actsBtn(o, o.name, days[o.idx]?.id, "🔎 Erlebnisse") : ""}
         <a class="btn go mini" href="https://www.google.com/maps/search/?api=1&query=${o.lat},${o.lon}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
-        
-        <button type="button" class="btn ghost mini" data-edit-x="ort|${esc(o.key)}">Bearbeiten</button>
-        <button type="button" class="btn danger mini" data-del-x="ort|${esc(o.key)}">Löschen</button></span>
+        ${isTown ? `<button type="button" class="btn ghost mini" data-townhide="${esc(o.town.id)}">Ausblenden</button>`
+          : `<button type="button" class="btn ghost mini" data-edit-x="ort|${esc(o.key)}">Bearbeiten</button>
+        <button type="button" class="btn danger mini" data-del-x="ort|${esc(o.key)}">Löschen</button>`}</span>
     </li>`;
-  }).join("") : `<li class="empty">Keine Orte mit dieser Auswahl.</li>`;
-  $("#nOrte").textContent = all.filter(o => ortPrio(o.key)).length;
+}
+function renderOrte() {
+  const el = document.getElementById("ortList"); if (!el || !state) return;
+  const { all, main, rest } = orteView(), byGrp = main.filter(o => ortType === "alle" || o.grp === ortType);
+  if (!ORT_GRP[ortType] && ortType !== "alle") ortType = "alle";
+  $("#ortChips").innerHTML = prioChips("ort", prioCounts(byGrp.map(o => ortPrio(o.key))));
+  $("#ortTypes").innerHTML = [["alle", "Alle"], ...Object.entries(ORT_GRP)].map(([v, l]) =>
+    `<button type="button" class="fchip" data-orttype="${v}" aria-pressed="${ortType === v}">${l} <b>${v === "alle" ? main.length : main.filter(o => o.grp === v).length}</b></button>`).join("");
+  const r = $("#townR"); if (r && document.activeElement !== r) r.value = townR;
+  const list = byGrp.filter(o => prioMatch("ort", ortPrio(o.key)));
+  el.innerHTML = list.length ? list.map(ortRow).join("")
+    : `<li class="empty">${!TOWNS.length && !main.length ? "Vorschläge werden geladen …" : main.length ? "Keine Orte mit dieser Auswahl." : "Keine Vorschläge in diesem Abstand zur Route. Wähle oben einen größeren Abstand oder trag unten einen eigenen Ort ein."}</li>`;
+  const rl = rest.filter(o => prioMatch("ort", ortPrio(o.key)));
+  $("#ortRouteN").textContent = rest.length;
+  $("#ortRouteList").innerHTML = rl.length ? rl.map(o => ortRow({ ...o, grp: "route" })).join("") : `<li class="empty">Keine mit dieser Priorität.</li>`;
+  $("#nOrte").textContent = all.filter(o => o.type !== "sight" && ortPrio(o.key)).length;
 }
 
 /* ================= Karte ================= */
@@ -207,12 +283,13 @@ function drawOrte() {
   }
 }
 function ortPopup(key) {
-  const o = allOrte().find(x => x.key === key); if (!o) return "";
-  return `<div class="pop" data-pop="ort|${esc(key)}"><b>${esc(o.name)}</b><span>${ORT_TYPES[o.type]}${ortWhen(o) ? " · " + esc(ortWhen(o)) : ""}</span>${prioButtons("ort", key, o.name)}
-    <div class="acts"><a class="btn ghost mini" href="#orte">Alle Orte</a>${typeof actsBtn === "function" ? actsBtn(o, o.name, sortedDays()[o.days[0]]?.id) : ""}<button type="button" class="btn ghost mini" data-edit-x="ort|${esc(key)}">Bearbeiten</button></div></div>`;
+  const o = findOrt(key); if (!o) return "";
+  const sub = o.type === "town" ? `Vorschlag · ${o.km < 2 ? "an der Route" : `${num(o.km)} km von der Route`}` : `${ORT_TYPES[o.type]}${ortWhen(o) ? " · " + esc(ortWhen(o)) : ""}`;
+  return `<div class="pop" data-pop="ort|${esc(key)}"><b>${esc(o.name)}</b><span>${sub}</span>${o.town ? `<span class="tipdesc">${esc(o.town.desc)}</span>` : ""}${prioButtons("ort", key, o.name)}
+    <div class="acts"><a class="btn ghost mini" href="#orte">Alle Orte</a>${typeof actsBtn === "function" ? actsBtn(o, o.name, sortedDays()[o.days[0] ?? o.idx]?.id, "🔎 Erlebnisse") : ""}${o.type === "town" ? "" : `<button type="button" class="btn ghost mini" data-edit-x="ort|${esc(key)}">Bearbeiten</button>`}</div></div>`;
 }
 function showOrtOnMap(key) {
-  const o = allOrte().find(x => x.key === key); if (!o) return;
+  const o = findOrt(key); if (!o) return;
   if (o.type === "sight") { showOnMap("sight:" + o.id); return; }
   location.hash = "#route";
   setTimeout(() => {
@@ -236,7 +313,13 @@ document.addEventListener("click", e => {
   const t = e.target.closest("[data-orttype]");
   if (t) { ortType = t.dataset.orttype; renderOrte(); return; }
   const m = e.target.closest("[data-ortmap]");
-  if (m) showOrtOnMap(m.dataset.ortmap);
+  if (m) { showOrtOnMap(m.dataset.ortmap); return; }
+  const h = e.target.closest("[data-townhide]");
+  if (h) hideTown(h.dataset.townhide);
+});
+$("#townR").addEventListener("change", e => {
+  townR = +e.target.value; try { localStorage.setItem("nordtour.townR", String(townR)); } catch { /* egal */ }
+  e.target.blur(); renderOrte();
 });
 $("#addOrt").addEventListener("submit", async e => {
   e.preventDefault();
